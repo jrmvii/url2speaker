@@ -1,0 +1,27 @@
+# Exemple d'unité systemd. À adapter : ENCEINTE_IP et ENCEINTE_HOTES (adresse de cette machine).
+# Pose : /opt/url2speaker/url2speaker.py (root, 0644), ce fichier dans /etc/systemd/system/.
+[Unit]
+Description=url2speaker : relais URL -> UPnP (port 8790, LAN)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/url2speaker/url2speaker.py
+Environment=ENCEINTE_IP=192.168.1.50
+# Facultatif : n'accepter que ces en-têtes Host.
+#Environment=ENCEINTE_HOTES=192.168.1.10:8790,127.0.0.1:8790,localhost:8790
+DynamicUser=yes
+StateDirectory=url2speaker
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+MemoryMax=64M
+# Réseaux que le relais n'a pas à joindre. Si le LAN n'utilise ni 10.0.0.0/8 ni 172.16.0.0/12,
+# les ajouter ici (ponts Docker, VPN…).
+IPAddressDeny=100.64.0.0/10 169.254.0.0/16 224.0.0.0/4
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

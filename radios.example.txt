@@ -1,0 +1,4 @@
+# Favoris : nom<TAB>url, une station par ligne. Ordre = /r/1, /r/2…
+NTS Radio 1	http://stream-relay-geo.ntslive.net/stream
+NTS Radio 2	http://stream-relay-geo.ntslive.net/stream2
+Rinse FM	https://admin.stream.rinse.fm/proxy/rinse_uk/stream
