@@ -27,7 +27,7 @@ Open `http://<this machine>:8790/`, search for a station, press ▶ to play it o
 | Audio Pro C10 MkII | Tested |
 | Other UPnP/DLNA renderers | Untested. Ports and control paths [can be changed](#settings); reports are welcome |
 
-Many LinkPlay tools rely on the speaker's HTTP API (`httpapi.asp`). On the C10 MkII tested here that API is closed, and [Home Assistant users have seen similar behaviour](https://github.com/home-assistant/core/issues/190108). url2speaker uses UPnP instead, which still answers on port 49152.
+Many LinkPlay tools rely on the speaker's HTTP API (`httpapi.asp`). On the C10 MkII tested here that API is closed, and [a Home Assistant user reported similar behaviour](https://github.com/home-assistant/core/issues/190108). url2speaker uses UPnP instead, which still answers on port 49152.
 
 ## URLs
 
@@ -44,6 +44,12 @@ Every command is a `GET`, so anything that can open a link can control the speak
 | `/search?q=…` | Search [radio-browser.info](https://www.radio-browser.info), a free station directory |
 | `/radios` | Favourites, as JSON |
 | `/fav?nom=…&url=…`, `/unfav/N`, `/up/N` | Add, remove or move up a favourite |
+
+**Stream URLs** must be percent-encoded in `/play`. With `curl`:
+
+```sh
+curl -G http://192.168.1.10:8790/play --data-urlencode "url=https://example.com/stream?id=1&format=mp3" --data-urlencode "nom=My radio"
+```
 
 **iPhone and Siri:** in Shortcuts, add a *Get Contents of URL* action with `http://<this machine>:8790/r/1`, then name the shortcut after the station.
 
@@ -81,7 +87,9 @@ Favourites are then stored in `/var/lib/url2speaker/radios.txt`.
 **Run it on a home network you trust, and never expose it to the internet.**
 
 - There is no login: any device in `ENCEINTE_CLIENTS` can control the speaker.
-- Commands are plain `GET`s, so a web page opened on your network could trigger one, such as a volume change. `ENCEINTE_HOTES` does not prevent this.
+- Commands are plain `GET`s, so a web page opened on your network could trigger one: play a stream, change the volume, edit favourites. `ENCEINTE_HOTES` does not prevent this.
+- Set `ENCEINTE_HOTES`, which is off by default: it stops outside websites from reading the relay's responses through DNS rebinding.
+- Behind a reverse proxy or a published Docker port, the relay may see the proxy's address instead of the client's. `ENCEINTE_CLIENTS` then no longer filters anything, so restrict access at the proxy.
 - Requested URLs appear in the logs, and `/status` shows the one playing. Avoid stream URLs that contain a password or token.
 - Playlists are the one thing the relay downloads from a URL you give it. Those downloads only go to public addresses, checked again at each redirect, with limits on size, time and nesting.
 

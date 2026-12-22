@@ -18,7 +18,8 @@ PrivateTmp=yes
 NoNewPrivileges=yes
 MemoryMax=64M
 # Réseaux que le relais n'a pas à joindre. Si le LAN n'utilise ni 10.0.0.0/8 ni 172.16.0.0/12,
-# les ajouter ici (ponts Docker, VPN…).
+# les ajouter ici (ponts Docker, VPN…). Le blocage vaut dans les deux sens : pour commander
+# l'enceinte depuis Tailscale, retirer 100.64.0.0/10 ici et l'ajouter à ENCEINTE_CLIENTS.
 IPAddressDeny=100.64.0.0/10 169.254.0.0/16 224.0.0.0/4
 Restart=always
 RestartSec=5

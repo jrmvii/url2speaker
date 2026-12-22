@@ -79,6 +79,7 @@ class GardeFous(unittest.TestCase):
     def tearDownClass(cls):
         E._adresses, E._cible = cls._adresses, cls._cible
         cls.srv.shutdown()
+        cls.srv.server_close()
 
     def setUp(self):
         VUS.clear()

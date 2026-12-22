@@ -94,8 +94,8 @@ def champ(xml, nom):
 
 
 def base(url):
-    """Clé de comparaison d'un flux : sans schéma, sans query, sans / final."""
-    return re.sub(r"^https?://", "", url.split("?")[0].rstrip("/"))
+    """Clé de comparaison d'un flux : sans schéma ni / final. La query compte (ex. ?id=1 et ?id=2)."""
+    return re.sub(r"^https?://", "", url).rstrip("/")
 
 
 # --- garde-fous G1–G6 : ce que le relais télécharge lui-même ---
@@ -285,21 +285,33 @@ def nom_de(url):
 
 
 def ajouter(nom, url):
+    url = url.strip()
+    if re.search(r"[\x00-\x1f\x7f]", url):  # un saut de ligne écrirait un second favori
+        raise Refus("URL invalide")
     resoudre(url)  # refuse HLS / non-http avant d'écrire
-    nom = re.sub(r"[\t\r\n]+", " ", nom or url).strip()
+    nom = re.sub(r"[\t\r\n]+", " ", nom)
+    nom = re.sub(r"^[#\s]+", "", nom).strip() or url  # « # » en tête = commentaire à la relecture
     with VERROU:
         if any(base(f["url"]) == base(url) for f in favoris()):
             return {"ok": True, "deja": True}
-        with open(RADIOS, "a", encoding="utf-8") as f:
-            f.write(f"{nom}\t{url}\n")
+        with open(RADIOS, "a+", encoding="utf-8") as f:
+            f.seek(0)
+            texte = f.read()  # laisse le curseur en fin de fichier
+            fin = "" if not texte or texte.endswith("\n") else "\n"  # fichier édité à la main
+            f.write(f"{fin}{nom}\t{url}\n")
     return {"ok": True, "n": len(favoris())}
 
 
 def _editer(n, geste):
     """Applique geste(lignes, k_n, k_prec) au N-ième favori ; k = index de ligne dans le fichier."""
     with VERROU:
-        with open(RADIOS, encoding="utf-8") as f:
-            lignes = f.readlines()
+        try:
+            with open(RADIOS, encoding="utf-8") as f:
+                lignes = f.readlines()
+        except FileNotFoundError:
+            raise Refus("favori inconnu")
+        if lignes and not lignes[-1].endswith("\n"):
+            lignes[-1] += "\n"
         ks = [k for k, l in enumerate(lignes) if l.strip() and not l.lstrip().startswith("#") and "\t" in l]
         if not 1 <= n <= len(ks):
             raise Refus("favori inconnu")
@@ -342,7 +354,7 @@ def chercher(q):
         {"nom": s["name"].strip(), "url": s["url_resolved"], "codec": s["codec"],
          "debit": s["bitrate"], "pays": s["countrycode"]}
         for s in stations
-        if not s.get("hls") and not base(s["url_resolved"]).lower().endswith(".m3u8")
+        if not s.get("hls") and not s["url_resolved"].split("?")[0].lower().endswith(".m3u8")
     ][:20]
 
 
@@ -391,18 +403,21 @@ button:active{background:#555}input{width:100%;box-sizing:border-box;margin:.6em
 <script>
 const $=id=>document.getElementById(id),enc=encodeURIComponent;
 function el(t,txt,fn){const x=document.createElement(t);x.textContent=txt;if(fn)x.onclick=fn;return x}
-async function j(p){const r=await fetch(p);const d=await r.json();if(!r.ok)alertE(d.erreur);return d}
-function alertE(m){$('e').textContent='⚠ '+m}
-async function maj(){try{const s=await(await fetch('status')).json();
-$('e').textContent=(s.titre||'—')+' · '+s.etat+' · vol '+s.volume}catch(x){$('e').textContent='injoignable'}}
-async function go(p){await j(p);setTimeout(maj,500)}
+let garde=0; // une erreur reste lisible 6 s malgré le rafraîchissement
+async function j(p){try{const r=await fetch(p);const d=await r.json();if(!r.ok)alertE(d.erreur);return d}
+catch(x){alertE('relais injoignable');return{}}}
+function alertE(m){garde=Date.now()+6000;$('e').textContent='⚠ '+m}
+async function maj(){let t;try{const r=await fetch('status'),s=await r.json();
+t=r.ok?(s.titre||'—')+' · '+s.etat+' · vol '+s.volume:'⚠ enceinte injoignable ('+s.erreur+')'}catch(x){t='⚠ relais injoignable'}
+if(Date.now()>=garde)$('e').textContent=t}
+async function go(p){garde=0;await j(p);setTimeout(maj,500)}
 let edit=false;
-async function favs(){const f=await j('radios');$('ed').textContent=edit?'✓ terminé':'✎ favoris';
+async function favs(){const f=await j('radios');if(!Array.isArray(f))return;$('ed').textContent=edit?'✓ terminé':'✎ favoris';
 $('f').replaceChildren(...f.map((x,i)=>{if(!edit)return el('button',x.nom,()=>go('r/'+(i+1)));
 const d=el('div');d.style.cssText='display:flex;gap:.3em;grid-column:span 2';const s=el('span',x.nom);s.style.cssText='flex:1;align-self:center';
 d.append(s,el('button','↑',async()=>{await j('up/'+(i+1));favs()}),el('button','✕',async()=>{await j('unfav/'+(i+1));favs()}));return d}))}
 function play(x){go('play?url='+enc(x.url)+'&nom='+enc(x.nom))}
-$('q').onkeydown=async e=>{if(e.key!=='Enter')return;const r=await j('search?q='+enc($('q').value));
+$('q').onkeydown=async e=>{if(e.key!=='Enter')return;const r=await j('search?q='+enc($('q').value));if(!Array.isArray(r))return;
 $('r').replaceChildren(...r.map(x=>{const d=el('div');const s=el('span',x.nom+' ');
 s.append(el('small',[x.pays,x.codec,x.debit&&x.debit+'k'].filter(Boolean).join(' ')));
 d.append(s,el('button','▶',()=>play(x)),el('button','★',async()=>{await j('fav?nom='+enc(x.nom)+'&url='+enc(x.url));favs()}));return d}))}
